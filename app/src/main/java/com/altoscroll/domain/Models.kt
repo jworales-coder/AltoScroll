@@ -1,25 +1,16 @@
 package com.altoscroll.domain
 
-import java.time.DayOfWeek
-
 data class RestSchedule(
     val id: String,
     val daysOfWeek: Set<Int>,
     val startMinute: Int,
     val endMinute: Int,
     val enabled: Boolean = true
-) {
-    val days: Set<DayOfWeek>
-        get() = daysOfWeek.mapNotNull { runCatching { DayOfWeek.of(it) }.getOrNull() }.toSet()
-}
+)
 
 sealed interface LockState {
     data class TimeExhausted(val lockedAtMillis: Long) : LockState
-    data class Rest(
-        val scheduleId: String,
-        val endMillis: Long,
-        val lockedAtMillis: Long
-    ) : LockState
+    data class Rest(val scheduleId: String, val endMillis: Long, val lockedAtMillis: Long) : LockState
 }
 
 data class Settings(

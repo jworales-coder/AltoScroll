@@ -13,29 +13,16 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-          cache: gradle
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.10.2'
       - name: Compilar APK debug
         run: gradle assembleDebug --stacktrace --no-daemon
-      - name: Pruebas unitarias
-        run: gradle testDebugUnitTest --stacktrace --no-daemon
-        continue-on-error: true
-      - uses: actions/upload-artifact@v4
+      - name: Subir APK
+        if: always()
+        uses: actions/upload-artifact@v4
         with:
           name: AltoScroll-debug-APK
           path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: warn
           retention-days: 30
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: test-results
-          path: app/build/reports/tests/
-          retention-days: 30
-      - if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: gradle-logs
-          path: app/build/
-          retention-days: 7

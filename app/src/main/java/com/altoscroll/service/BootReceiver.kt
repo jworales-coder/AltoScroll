@@ -11,11 +11,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 class BootReceiver : BroadcastReceiver() {
-
     override fun onReceive(context: Context, intent: Intent) {
         val action = intent.action ?: return
         if (action != Intent.ACTION_BOOT_COMPLETED && action != Intent.ACTION_MY_PACKAGE_REPLACED) return
-
         val pendingResult = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
@@ -27,12 +25,8 @@ class BootReceiver : BroadcastReceiver() {
                     hasAccessibility = PermissionUtils.isAccessibilityServiceEnabled(context),
                     bootCompleted = true
                 )
-                if (shouldStart) {
-                    MonitoringService.start(context)
-                }
-            } finally {
-                pendingResult.finish()
-            }
+                if (shouldStart) MonitoringService.start(context)
+            } finally { pendingResult.finish() }
         }
     }
 }

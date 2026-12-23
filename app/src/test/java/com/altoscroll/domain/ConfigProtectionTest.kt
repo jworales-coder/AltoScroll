@@ -1,38 +1,11 @@
 package com.altoscroll.domain
-
 import org.junit.Assert.assertSame
 import org.junit.Test
-
 class ConfigProtectionTest {
-
-    private val timeLock = LockState.TimeExhausted(1_000L)
-    private val restLock = LockState.Rest("s1", 5_000L, 1_000L)
-
-    @Test
-    fun configChangeKeepsTimeLock() {
-        val settings = Settings(dailyLimitMinutes = 999)
-        val result = ConfigProtection.resolveActiveLockAfterConfigChange(timeLock, settings)
-        assertSame(timeLock, result)
-    }
-
-    @Test
-    fun disablingMonitoringKeepsActiveLock() {
-        val settings = Settings(monitoringEnabled = false)
-        val result = ConfigProtection.resolveActiveLockAfterConfigChange(restLock, settings)
-        assertSame(restLock, result)
-    }
-
-    @Test
-    fun increasingLimitKeepsActiveLock() {
-        val settings = Settings(dailyLimitMinutes = 480)
-        val result = ConfigProtection.resolveActiveLockAfterConfigChange(timeLock, settings)
-        assertSame(timeLock, result)
-    }
-
-    @Test
-    fun deletingScheduleKeepsActiveLock() {
-        val settings = Settings(restSchedules = emptyList())
-        val result = ConfigProtection.resolveActiveLockAfterConfigChange(restLock, settings)
-        assertSame(restLock, result)
-    }
+    private val t = LockState.TimeExhausted(1_000L)
+    private val r = LockState.Rest("s1", 5_000L, 1_000L)
+    @Test fun keepsTimeLock() = assertSame(t, ConfigProtection.resolveActiveLockAfterConfigChange(t, Settings(dailyLimitMinutes = 999)))
+    @Test fun keepsLockWhenDisabling() = assertSame(r, ConfigProtection.resolveActiveLockAfterConfigChange(r, Settings(monitoringEnabled = false)))
+    @Test fun keepsLockWhenIncreasingLimit() = assertSame(t, ConfigProtection.resolveActiveLockAfterConfigChange(t, Settings(dailyLimitMinutes = 480)))
+    @Test fun keepsLockWhenDeletingSchedule() = assertSame(r, ConfigProtection.resolveActiveLockAfterConfigChange(r, Settings(restSchedules = emptyList())))
 }

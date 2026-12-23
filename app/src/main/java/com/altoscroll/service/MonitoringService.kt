@@ -36,14 +36,12 @@ import kotlinx.coroutines.launch
 import java.time.ZoneId
 
 class MonitoringService : Service() {
-
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var pollingJob: Job? = null
     private var lastTickMillis = 0L
     private var currentSessionPackage: String? = null
     private var currentSessionStart = 0L
     private var consecutiveErrors = 0
-
     private val container by lazy { (application as AltoScrollApp).container }
 
     override fun onCreate() {
@@ -55,9 +53,7 @@ class MonitoringService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (pollingJob == null || pollingJob?.isActive != true) {
-            pollingJob = scope.launch { pollLoop() }
-        }
+        if (pollingJob == null || pollingJob?.isActive != true) pollingJob = scope.launch { pollLoop() }
         return START_STICKY
     }
 
@@ -86,11 +82,7 @@ class MonitoringService : Service() {
             } catch (throwable: Throwable) {
                 consecutiveErrors++
                 container.errorLogDao.insert(
-                    ErrorLogEntity(
-                        timestamp = container.timeProvider.now(),
-                        message = throwable.message ?: "Error en MonitoringService",
-                        stackTrace = throwable.stackTraceToString()
-                    )
+                    ErrorLogEntity(container.timeProvider.now(), throwable.message ?: "Error en MonitoringService", throwable.stackTraceToString())
                 )
                 ServiceRestartPolicy.nextDelay(consecutiveErrors)
             }
@@ -109,11 +101,7 @@ class MonitoringService : Service() {
             runtime = runtime.copy(
                 usedMillis = 0L,
                 lastResetEpochDay = epochDay,
-                activeLock = if (runtime.activeLock is LockState.TimeExhausted) {
-                    null
-                } else {
-                    runtime.activeLock
-                }
+                activeLock = if (runtime.activeLock is LockState.TimeExhausted) null else runtime.activeLock
             )
             container.settingsRepository.updateRuntime { runtime }
         }
@@ -123,16 +111,10 @@ class MonitoringService : Service() {
         val foreground = forced ?: container.foregroundDetector.currentForegroundPackage(now)
         val lockBefore = runtime.activeLock
         val monitored = settings.monitoredPackages
-
         var usedMillis = runtime.usedMillis
+
         if (settings.monitoringEnabled && lockBefore == null && foreground != null && foreground in monitored) {
-            val delta = SharedCounter.computeDelta(
-                foregroundPackage = foreground,
-                monitoredPackages = monitored,
-                lastTickMillis = lastTickMillis,
-                nowMillis = now,
-                lockActive = lockBefore != null
-            )
+            val delta = SharedCounter.computeDelta(foreground, monitored, lastTickMillis, now, lockBefore != null)
             if (delta > 0L) {
                 usedMillis += delta
                 container.settingsRepository.updateRuntime { it.copy(usedMillis = usedMillis) }
@@ -158,10 +140,7 @@ class MonitoringService : Service() {
             evaluation.newLock?.let { lock ->
                 container.lockEventDao.insert(
                     LockEventEntity(
-                        reason = when (lock) {
-                            is LockState.TimeExhausted -> "TIME_EXHAUSTED"
-                            is LockState.Rest -> "REST"
-                        },
+                        reason = when (lock) { is LockState.TimeExhausted -> "TIME_EXHAUSTED"; is LockState.Rest -> "REST" },
                         lockedAtMillis = now,
                         scheduleId = (lock as? LockState.Rest)?.scheduleId
                     )
@@ -170,7 +149,7 @@ class MonitoringService : Service() {
         }
 
         val activeLock = evaluation.newLock
-        if (activeLock != null && foreground in monitored) {
+        if (activeLock != null && foreground != null && foreground in monitored) {
             showLockScreen(activeLock)
         } else if (activeLock == null) {
             sendDismissLock()
@@ -180,16 +159,9 @@ class MonitoringService : Service() {
         lastTickMillis = now
     }
 
-    private suspend fun trackUsageSession(
-        foreground: String?,
-        monitored: Set<String>,
-        lock: LockState?,
-        now: Long,
-        monitoringEnabled: Boolean
-    ) {
+    private suspend fun trackUsageSession(foreground: String?, monitored: Set<String>, lock: LockState?, now: Long, monitoringEnabled: Boolean) {
         val shouldTrack = monitoringEnabled && lock == null && foreground != null && foreground in monitored
         if (currentSessionPackage == foreground && shouldTrack) return
-
         flushSession(now)
         if (shouldTrack) {
             currentSessionPackage = foreground
@@ -203,13 +175,7 @@ class MonitoringService : Service() {
         val duration = now - start
         if (duration > 0L) {
             container.usageLogDao.insert(
-                UsageLogEntity(
-                    packageName = packageName,
-                    startMillis = start,
-                    endMillis = now,
-                    durationMillis = duration,
-                    dateEpochDay = TimeUtils.epochDay(start)
-                )
+                UsageLogEntity(packageName, start, now, duration, TimeUtils.epochDay(start))
             )
         }
         currentSessionPackage = null
@@ -218,40 +184,24 @@ class MonitoringService : Service() {
 
     private fun showLockScreen(lock: LockState) {
         val intent = LockScreenActivity.createIntent(this, lock).apply {
-            addFlags(
-                Intent.FLAG_ACTIVITY_NEW_TASK or
-                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                    Intent.FLAG_ACTIVITY_SINGLE_TOP
-            )
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         }
         Handler(Looper.getMainLooper()).post {
-            try {
-                startActivity(intent)
-            } catch (throwable: Throwable) {
+            try { startActivity(intent) } catch (throwable: Throwable) {
                 scope.launch {
                     container.errorLogDao.insert(
-                        ErrorLogEntity(
-                            timestamp = container.timeProvider.now(),
-                            message = "No se pudo mostrar la pantalla de bloqueo: ${throwable.message}",
-                            stackTrace = throwable.stackTraceToString()
-                        )
+                        ErrorLogEntity(container.timeProvider.now(), "No se pudo mostrar bloqueo: ${throwable.message}", throwable.stackTraceToString())
                     )
                 }
             }
         }
     }
 
-    private fun sendDismissLock() {
-        sendBroadcast(Intent(ACTION_DISMISS_LOCK).setPackage(packageName))
-    }
+    private fun sendDismissLock() { sendBroadcast(Intent(ACTION_DISMISS_LOCK).setPackage(packageName)) }
 
     private fun createChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                CHANNEL_ID,
-                getString(R.string.monitor_channel_name),
-                NotificationManager.IMPORTANCE_LOW
-            ).apply {
+            val channel = NotificationChannel(CHANNEL_ID, getString(R.string.monitor_channel_name), NotificationManager.IMPORTANCE_LOW).apply {
                 description = getString(R.string.monitor_channel_description)
                 setShowBadge(false)
             }
@@ -261,23 +211,18 @@ class MonitoringService : Service() {
 
     private fun startForegroundCompat() {
         val notification = buildNotification()
-        val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
-        } else {
-            0
-        }
+        val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0
         ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, type)
     }
 
-    private fun buildNotification(): Notification {
-        return NotificationCompat.Builder(this, CHANNEL_ID)
+    private fun buildNotification(): Notification =
+        NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(getString(R.string.monitor_notification_title))
             .setContentText(getString(R.string.monitor_notification_text))
             .setOngoing(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .build()
-    }
 
     fun triggerImmediateCheck(packageName: String?) {
         forcedPackage = packageName
@@ -288,22 +233,12 @@ class MonitoringService : Service() {
         const val ACTION_DISMISS_LOCK = "com.altoscroll.action.DISMISS_LOCK"
         const val CHANNEL_ID = "alto_scroll_monitor"
         const val NOTIFICATION_ID = 1001
-
         val isRunning = MutableStateFlow(false)
-
-        @Volatile
-        private var instance: MonitoringService? = null
-
-        @Volatile
-        private var forcedPackage: String? = null
-
+        @Volatile private var instance: MonitoringService? = null
+        @Volatile private var forcedPackage: String? = null
         fun start(context: Context) {
-            val intent = Intent(context, MonitoringService::class.java)
-            ContextCompat.startForegroundService(context, intent)
+            ContextCompat.startForegroundService(context, Intent(context, MonitoringService::class.java))
         }
-
-        fun requestCheck(packageName: String?) {
-            instance?.triggerImmediateCheck(packageName)
-        }
+        fun requestCheck(packageName: String?) { instance?.triggerImmediateCheck(packageName) }
     }
 }

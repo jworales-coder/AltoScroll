@@ -1,1 +1,1 @@
-# Reglas específicas del proyecto
+# Vacío

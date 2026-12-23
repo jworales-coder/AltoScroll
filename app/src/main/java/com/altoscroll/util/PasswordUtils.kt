@@ -1,10 +1,5 @@
 package com.altoscroll.util
-
 import java.security.MessageDigest
-
 object PasswordUtils {
-    fun sha256(value: String): String {
-        val bytes = MessageDigest.getInstance("SHA-256").digest(value.toByteArray())
-        return bytes.joinToString("") { "%02x".format(it) }
-    }
+    fun sha256(v: String): String = MessageDigest.getInstance("SHA-256").digest(v.toByteArray()).joinToString("") { "%02x".format(it) }
 }

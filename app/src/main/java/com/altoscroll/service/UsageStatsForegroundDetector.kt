@@ -13,14 +13,11 @@ interface ForegroundAppDetector {
 }
 
 class UsageStatsForegroundDetector(private val context: Context) : ForegroundAppDetector {
-
     private var lastKnownForeground: String? = null
-
     override fun currentForegroundPackage(nowMillis: Long): String? {
         return runCatching {
             val manager = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
             val usageEvents = manager.queryEvents(nowMillis - LOOKBACK_MILLIS, nowMillis)
-
             val events = buildList {
                 val event = UsageEvents.Event()
                 while (usageEvents.hasNextEvent()) {
@@ -30,9 +27,7 @@ class UsageStatsForegroundDetector(private val context: Context) : ForegroundApp
                     add(UsageEvent(event.timeStamp, packageName, type))
                 }
             }
-
-            ForegroundEventInterpreter.interpret(events, lastKnownForeground)
-                .also { lastKnownForeground = it }
+            ForegroundEventInterpreter.interpret(events, lastKnownForeground).also { lastKnownForeground = it }
         }.getOrNull()
     }
 
@@ -53,7 +48,5 @@ class UsageStatsForegroundDetector(private val context: Context) : ForegroundApp
         }
     }
 
-    companion object {
-        private const val LOOKBACK_MILLIS = 10_000L
-    }
+    companion object { private const val LOOKBACK_MILLIS = 10_000L }
 }
