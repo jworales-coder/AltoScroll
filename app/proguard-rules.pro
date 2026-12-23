@@ -1,0 +1,1 @@
+# Reglas específicas del proyecto

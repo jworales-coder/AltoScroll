@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">AltoScroll</string>
+    <string name="accessibility_service_description">Detecta qué aplicación está en primer plano para aplicar los límites de AltoScroll.</string>
+    <string name="monitor_channel_name">Control de uso</string>
+    <string name="monitor_channel_description">Mantiene activo el control de límites y descansos.</string>
+    <string name="monitor_notification_title">AltoScroll está controlando tu uso</string>
+    <string name="monitor_notification_text">Límites y horarios de descanso activos</string>
+    <string name="lock_title">AltoScroll</string>
+    <string name="lock_time_exhausted">Límite diario agotado</string>
+    <string name="lock_rest">Horario de descanso activo</string>
+    <string name="lock_no_dismiss">Esta pantalla no se puede cerrar, posponer ni ampliar.</string>
+</resources>
